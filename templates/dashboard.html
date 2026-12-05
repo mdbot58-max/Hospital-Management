@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block title %}Dashboard - MediCare{% endblock %}{% block content %}
+<section class="hero"><h1>Welcome, {{ username }}! 🏥</h1><p>Manage hospital patients, appointments and services.</p><a class="btn btn-light" href="{{ url_for('add_patient') }}">+ Add Patient</a><a class="btn btn-light" href="{{ url_for('appointment') }}">Book Appointment</a></section>
+<h2>Dashboard Overview</h2><div class="cards">
+<article class="card"><h3>👥 Total Patients</h3><strong class="counter" data-count="{{ patient_count }}">{{ patient_count }}</strong><a href="{{ url_for('patients') }}">View Patients →</a></article>
+<article class="card"><h3>📅 Appointments</h3><strong class="counter" data-count="{{ appointment_count }}">{{ appointment_count }}</strong><a href="{{ url_for('appointments') }}">View Appointments →</a></article>
+<article class="card"><h3>🩺 Doctors (Demo)</h3><strong>{{ doctor_count }}</strong><a href="{{ url_for('doctors') }}">View Doctors →</a></article></div>
+<div class="card"><h2>Recent Patients</h2><div class="table-wrap"><table><tr><th>ID</th><th>Name</th><th>Phone</th><th>Details</th></tr>{% for p in recent %}<tr><td>{{ p.id }}</td><td>{{ p.name }}</td><td>{{ p.phone }}</td><td><a href="{{ url_for('patient_details',id=p.id) }}">View</a></td></tr>{% else %}<tr><td colspan="4">No patients yet.</td></tr>{% endfor %}</table></div></div>
+{% endblock %}

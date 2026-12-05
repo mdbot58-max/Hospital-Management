@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}MediCare Hospital{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static',filename='animations.css') }}">
+<script src="{{ url_for('static',filename='script.js') }}" defer></script></head>
+<body><div class="layout">
+<aside class="sidebar" id="sidebar"><a class="brand" href="{{ url_for('dashboard') }}">✚ MediCare</a>
+<nav>
+{% for endpoint,label in [('dashboard','🏠 Dashboard'),('patients','👥 Patients'),('add_patient','➕ Add Patient'),('appointments','📅 Appointments'),('appointment','🗓 Book Appointment'),('doctors','🩺 Doctors'),('services','💊 Services'),('about','ℹ About'),('profile','👤 Profile'),('contact','✉ Contact')] %}
+<a href="{{ url_for(endpoint) }}">{{ label }}</a>
+{% endfor %}
+</nav><form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="logout">↪ Logout</button></form></aside>
+<div class="main"><header class="topbar"><button id="menuToggle" class="menu-toggle" aria-label="Toggle menu">☰</button><div><h2>Hospital Management</h2><small>Care • Health • Service</small></div><a href="{{ url_for('profile') }}">👤 {{ session.get('username','Staff') }}</a></header>
+<main class="content">{% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="notice {{ category }}">{{ message }}</div>{% endfor %}{% endwith %}
+{% block content %}{% endblock %}</main><footer>© 2026 MediCare Hospital Management System — Educational Demo</footer></div></div></body></html>
