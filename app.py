@@ -15,31 +15,43 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["PERMANENT_SESSION_LIFETIME"] = 3600
 csrf = CSRFProtect(app)
 
-DB = dict(host="localhost", user="root", password="root", database="hospitaldb")
+DB = dict(
+    host=os.environ.get("DB_HOST", "localhost"),
+    port=int(os.environ.get("DB_PORT", "3306")),
+    user=os.environ.get("DB_USER", "root"),
+    password=os.environ.get("DB_PASSWORD", "root"),
+    database=os.environ.get("DB_NAME", "hospitaldb"),
+)
 
 DOCTORS = [
     {"name": "Dr. Kumar", "specialty": "Cardiology"},
     {"name": "Dr. Priya", "specialty": "General Medicine"},
     {"name": "Dr. Arun", "specialty": "Orthopedics"},
-    {"name": "Dr. Meena", "specialty": "Pediatrics"}
+    {"name": "Dr. Meena", "specialty": "Pediatrics"},
 ]
+
 
 def connection(with_database=True):
     config = DB.copy()
     if not with_database:
-        config.pop("database")
+        config.pop("database", None)
     return mysql.connector.connect(**config)
 
-def initialize_database():
-    db = connection(False)
-    cur = db.cursor()
-    try:
-        cur.execute("CREATE DATABASE IF NOT EXISTS hospitaldb CHARACTER SET utf8mb4")
-        db.commit()
-    finally:
-        cur.close()
-        db.close()
-    db = connection()
+
+def initialize_database(create_db=False):
+    if create_db:
+        db = connection(False)
+        cur = db.cursor()
+        try:
+            cur.execute(
+                f"CREATE DATABASE IF NOT EXISTS `{DB['database']}` CHARACTER SET utf8mb4"
+            )
+            db.commit()
+        finally:
+            cur.close()
+            db.close()
+
+    db = connection(True)
     cur = db.cursor()
     try:
         cur.execute("""CREATE TABLE IF NOT EXISTS users (
@@ -71,6 +83,7 @@ def initialize_database():
         cur.close()
         db.close()
 
+
 def query(sql, params=(), one=False):
     db = connection()
     cur = db.cursor(dictionary=True)
@@ -80,6 +93,7 @@ def query(sql, params=(), one=False):
     finally:
         cur.close()
         db.close()
+
 
 def execute(sql, params=()):
     db = connection()
@@ -95,6 +109,7 @@ def execute(sql, params=()):
         cur.close()
         db.close()
 
+
 def login_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
@@ -104,9 +119,11 @@ def login_required(fn):
         return fn(*args, **kwargs)
     return wrapper
 
+
 @app.route("/")
 def home():
     return redirect(url_for("dashboard" if "user_id" in session else "login"))
+
 
 @app.route("/register", methods=["GET", "POST"])
 def register():
@@ -119,13 +136,16 @@ def register():
             flash("Username already exists.", "error")
         else:
             try:
-                execute("INSERT INTO users(username,password_hash) VALUES(%s,%s)",
-                        (username, generate_password_hash(password)))
+                execute(
+                    "INSERT INTO users(username,password_hash) VALUES(%s,%s)",
+                    (username, generate_password_hash(password)),
+                )
                 flash("Account created. Please log in.", "success")
                 return redirect(url_for("login"))
             except Error:
                 flash("Could not create account.", "error")
     return render_template("register.html")
+
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -142,6 +162,7 @@ def login():
         flash("Invalid username or password.", "error")
     return render_template("login.html")
 
+
 @app.route("/logout", methods=["POST"])
 @login_required
 def logout():
@@ -149,26 +170,36 @@ def logout():
     flash("Logged out successfully.", "success")
     return redirect(url_for("login"))
 
+
 @app.route("/dashboard")
 @login_required
 def dashboard():
     patient_count = query("SELECT COUNT(*) AS total FROM patients", one=True)["total"]
     appointment_count = query("SELECT COUNT(*) AS total FROM appointments", one=True)["total"]
     recent = query("SELECT * FROM patients ORDER BY id DESC LIMIT 5")
-    return render_template("dashboard.html", patient_count=patient_count,
-                           appointment_count=appointment_count, recent=recent,
-                           username=session["username"], doctor_count=len(DOCTORS))
+    return render_template(
+        "dashboard.html",
+        patient_count=patient_count,
+        appointment_count=appointment_count,
+        recent=recent,
+        username=session["username"],
+        doctor_count=len(DOCTORS),
+    )
+
 
 @app.route("/patients")
 @login_required
 def patients():
     term = request.args.get("search", "").strip()
     if term:
-        records = query("SELECT * FROM patients WHERE name LIKE %s OR phone LIKE %s ORDER BY id DESC",
-                        (f"%{term}%", f"%{term}%"))
+        records = query(
+            "SELECT * FROM patients WHERE name LIKE %s OR phone LIKE %s ORDER BY id DESC",
+            (f"%{term}%", f"%{term}%"),
+        )
     else:
         records = query("SELECT * FROM patients ORDER BY id DESC")
     return render_template("patients.html", patients=records, search=term)
+
 
 def patient_fields():
     name = request.form.get("name", "").strip()
@@ -183,18 +214,22 @@ def patient_fields():
         raise ValueError("Enter valid patient details in every field.")
     return name, age, gender, phone, disease
 
+
 @app.route("/add_patient", methods=["GET", "POST"])
 @login_required
 def add_patient():
     if request.method == "POST":
         try:
-            execute("INSERT INTO patients(name,age,gender,phone,disease) VALUES(%s,%s,%s,%s,%s)",
-                    patient_fields())
+            execute(
+                "INSERT INTO patients(name,age,gender,phone,disease) VALUES(%s,%s,%s,%s,%s)",
+                patient_fields(),
+            )
             flash("Patient added successfully.", "success")
             return redirect(url_for("patients"))
         except ValueError as exc:
             flash(str(exc), "error")
     return render_template("add_patient.html")
+
 
 @app.route("/patient_details/<int:id>")
 @login_required
@@ -203,6 +238,7 @@ def patient_details(id):
     if patient is None:
         abort(404)
     return render_template("patient_details.html", patient=patient)
+
 
 @app.route("/edit_patient/<int:id>", methods=["GET", "POST"])
 @login_required
@@ -213,13 +249,17 @@ def edit_patient(id):
     if request.method == "POST":
         try:
             values = patient_fields()
-            execute("""UPDATE patients SET name=%s,age=%s,gender=%s,phone=%s,disease=%s
-                       WHERE id=%s""", (*values, id))
+            execute(
+                """UPDATE patients SET name=%s,age=%s,gender=%s,phone=%s,disease=%s
+                   WHERE id=%s""",
+                (*values, id),
+            )
             flash("Patient updated successfully.", "success")
             return redirect(url_for("patients"))
         except ValueError as exc:
             flash(str(exc), "error")
     return render_template("edit_patient.html", patient=patient)
+
 
 @app.route("/delete_patient/<int:id>", methods=["POST"])
 @login_required
@@ -227,6 +267,7 @@ def delete_patient(id):
     execute("DELETE FROM patients WHERE id=%s", (id,))
     flash("Patient deleted. Related appointments were also removed.", "success")
     return redirect(url_for("patients"))
+
 
 @app.route("/appointment", methods=["GET", "POST"])
 @login_required
@@ -246,22 +287,33 @@ def appointment():
                 raise ValueError("Appointment date cannot be in the past.")
             if not appt_time or len(appt_time) != 5:
                 raise ValueError("Choose an appointment time.")
-            execute("""INSERT INTO appointments(patient_id,doctor,date,time)
-                       VALUES(%s,%s,%s,%s)""", (patient_id, doctor, appt_date, appt_time))
+            execute(
+                """INSERT INTO appointments(patient_id,doctor,date,time)
+                   VALUES(%s,%s,%s,%s)""",
+                (patient_id, doctor, appt_date, appt_time),
+            )
             flash("Appointment booked.", "success")
             return redirect(url_for("appointments"))
         except (ValueError, Error) as exc:
             flash(f"Could not book appointment: {exc}", "error")
-    return render_template("appointment.html", patients=patients_list,
-                           doctors=DOCTORS, today=date.today().isoformat())
+    return render_template(
+        "appointment.html",
+        patients=patients_list,
+        doctors=DOCTORS,
+        today=date.today().isoformat(),
+    )
+
 
 @app.route("/appointments")
 @login_required
 def appointments():
-    records = query("""SELECT a.*,p.name AS patient_name FROM appointments a
-                       JOIN patients p ON p.id=a.patient_id
-                       ORDER BY a.date DESC,a.time DESC""")
+    records = query(
+        """SELECT a.*,p.name AS patient_name FROM appointments a
+           JOIN patients p ON p.id=a.patient_id
+           ORDER BY a.date DESC,a.time DESC"""
+    )
     return render_template("appointments.html", appointments=records)
+
 
 @app.route("/delete_appointment/<int:id>", methods=["POST"])
 @login_required
@@ -270,25 +322,30 @@ def delete_appointment(id):
     flash("Appointment removed.", "success")
     return redirect(url_for("appointments"))
 
+
 @app.route("/about")
 @login_required
 def about():
     return render_template("about.html")
+
 
 @app.route("/services")
 @login_required
 def services():
     return render_template("services.html")
 
+
 @app.route("/doctors")
 @login_required
 def doctors():
     return render_template("doctors.html", doctors=DOCTORS)
 
+
 @app.route("/profile")
 @login_required
 def profile():
     return render_template("profile.html", username=session["username"])
+
 
 @app.route("/contact", methods=["GET", "POST"])
 @login_required
@@ -302,10 +359,18 @@ def contact():
         flash("Enter your name and message.", "error")
     return render_template("contact.html")
 
+
 @app.errorhandler(404)
 def page_not_found(error):
     return render_template("404.html"), 404
 
+
+try:
+    initialize_database(create_db=False)
+except Exception as exc:
+    app.logger.warning("Database initialization skipped/failed at startup: %s", exc)
+
+
 if __name__ == "__main__":
-    initialize_database()
+    initialize_database(create_db=True)
     app.run(debug=True)
